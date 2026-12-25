@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>3D Car Racing</title>
+<style>
+body{margin:0;background:#101820;color:#fff;font-family:Arial,sans-serif;text-align:center;user-select:none}
+.wrap{max-width:480px;margin:auto;padding:10px}
+h1{margin:6px;color:#7cff6b;font-size:25px}
+.hud{display:flex;justify-content:space-between;font-weight:bold;margin:8px}
+.box{position:relative}
+canvas{display:block;width:100%;border-radius:14px}
+#panel{position:absolute;inset:0;background:#0009;display:flex;flex-direction:column;justify-content:center;align-items:center;border-radius:14px}
+button{border:2px solid #7cff6b;border-radius:12px;background:#263b4b;color:#fff;font-size:20px;font-weight:bold;padding:14px 24px;touch-action:none}
+.controls{display:flex;justify-content:center;gap:24px;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🏁 3D CAR RACING</h1>
+<div class="hud"><span>Score: <b id="score">0</b></span><span>Best: <b id="best">0</b></span></div>
+<div class="box">
+<canvas id="c" width="400" height="560"></canvas>
+<div id="panel"><h2 id="msg">Ready to Race?</h2><button id="go">START GAME</button></div>
+</div>
+<div class="controls"><button id="left">◀ LEFT</button><button id="right">RIGHT ▶</button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id), x=$('c').getContext('2d');
+let lane=0,px=0,cars=[],run=false,score=0,dist=0,spawn=0,last=0,best=0;
+try{best=+localStorage.getItem('carBest')||0}catch(e){}
+$('best').textContent=best;
+
+// 3D projection: side position, height, depth
+function P(X,Y,Z){const s=5/(Z+5);return[200+X*150*s,130+(2.4-Y)*170*s]}
+function poly(color,pts){x.fillStyle=color;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.fill()}
+function flat(color,a,b,z1,z2){poly(color,[P(a,0,z1),P(b,0,z1),P(b,0,z2),P(a,0,z2)])}
+function block(X,z,w,y1,y2,len,top,back,side){
+  const a=X-w,b=X+w,f=z+len;
+  if(a>0)poly(side,[P(a,y1,z),P(a,y2,z),P(a,y2,f),P(a,y1,f)]);
+  if(b<0)poly(side,[P(b,y1,z),P(b,y2,z),P(b,y2,f),P(b,y1,f)]);
+  poly(top,[P(a,y2,z),P(b,y2,z),P(b,y2,f),P(a,y2,f)]);
+  poly(back,[P(a,y1,z),P(b,y1,z),P(b,y2,z),P(a,y2,z)]);
+}
+function car(X,z,top,paint,dark){
+  const p=P(X,0,z),k=150*5/(z+5)/100;
+  x.save();x.translate(p[0],p[1]);x.scale(k,k);
+  const shape=(c,d)=>{x.fillStyle=c;x.fill(new Path2D(d))};
+  x.fillStyle='#0006';x.beginPath();x.ellipse(0,0,40,9,0,0,7);x.fill();
+  shape('#111','M-34 -20h13v19q-6 4 -13 0z M21 -20h13v19q-7 4 -13 0z');
+  shape(paint,'M-27 -38C-21 -60 -17 -67 0 -67S21 -60 27 -38z');
+  shape('#1c3446','M-22 -40C-17 -56 -13 -61 0 -61S17 -56 22 -40z');
+  shape('#ffffff33','M-14 -42L-5 -59H3L-7 -42z');
+  shape(paint,'M-31 -41Q0 -46 31 -41Q38 -36 37 -20Q36 -10 29 -9H-29Q-36 -10 -37 -20Q-38 -36 -31 -41z');
+  shape(dark,'M-35 -18H35Q35 -8 27 -7H-27Q-35 -8 -35 -18z');
+  shape(top,'M-30 -41Q0 -46 30 -41L28 -38Q0 -42 -28 -38z');
+  shape(paint,'M-27 -40l-13 -5q-4 4 1 8l10 1z M27 -40l13 -5q4 4 -1 8l-10 1z');
+  shape('#f22','M-34 -34L-15 -32L-17 -26L-33 -27z M34 -34L15 -32L17 -26L33 -27z');
+  shape('#eee','M-10 -25h20v8h-20z');
+  shape('#999','M-24 -11h9v4h-9z M15 -11h9v4h-9z');
+  x.restore();
+}
+function draw(){
+  x.fillStyle='#6ec6ff';x.fillRect(0,0,400,160);
+  x.fillStyle='#2f8f3a';x.fillRect(0,160,400,400);
+  flat('#444',-1.1,1.1,-1.5,60);
+  for(let i=29;i>=0;i--){
+    const z=i*2-dist%2-1.5,c=i%2==(Math.floor(dist/2)%2)?'#e33':'#eee';
+    flat(c,-1.25,-1.1,z,z+2);flat(c,1.1,1.25,z,z+2);
+    flat('#fff',-.38,-.34,z,z+1);flat('#fff',.34,.38,z,z+1);
+  }
+  cars.filter(c=>c.z>1).sort((a,b)=>b.z-a.z).forEach(c=>car(c.l*.72,c.z,'#ffc350','#ffa51f','#c77b12'));
+  car(px,1,'#4ab8ff','#21a5ff','#1472bd');
+  cars.filter(c=>c.z<=1).forEach(c=>car(c.l*.72,c.z,'#ffc350','#ffa51f','#c77b12'));
+}
+function loop(t){
+  if(!run)return;
+  const dt=Math.min((t-last)/1000,.04);last=t;
+  const speed=12+Math.min(score/20,10);
+  dist+=speed*dt;score=Math.floor(dist);spawn+=speed*dt;
+  if(spawn>9){spawn=0;cars.push({l:Math.floor(Math.random()*3)-1,z:40})}
+  px+=(lane*.72-px)*Math.min(1,dt*14);
+  cars.forEach(c=>c.z-=speed*dt);
+  cars=cars.filter(c=>c.z>-2);
+  $('score').textContent=score;
+  draw();
+  if(cars.some(c=>c.z<2&&c.z>0&&Math.abs(c.l*.72-px)<.5))return end();
+  requestAnimationFrame(loop);
+}
+function end(){
+  run=false;
+  if(score>best){best=score;$('best').textContent=best;try{localStorage.setItem('carBest',best)}catch(e){}}
+  $('msg').textContent='Game Over! Score: '+score;$('go').textContent='PLAY AGAIN';$('panel').style.display='flex';
+}
+function start(){
+  lane=px=score=dist=spawn=0;cars=[];run=true;$('panel').style.display='none';
+  last=performance.now();requestAnimationFrame(loop);
+}
+function move(d){if(run)lane=Math.max(-1,Math.min(1,lane+d))}
+$('go').onclick=start;
+$('left').onpointerdown=()=>move(-1);
+$('right').onpointerdown=()=>move(1);
+onkeydown=e=>{if(e.key=='ArrowLeft')move(-1);if(e.key=='ArrowRight')move(1)};
+draw();
+</script>
+</body>
+</html>
