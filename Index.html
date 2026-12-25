@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Car Racing Game</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:white;font-family:Arial,sans-serif;display:flex;justify-content:center;min-height:100vh}
+.wrap{width:min(100%,480px);padding:14px;text-align:center}
+h1{margin:8px 0;color:#7CFF6B;font-size:27px}
+.hud{display:flex;justify-content:space-between;margin:10px 4px;font-weight:bold}
+#game{position:relative;width:100%;height:min(68vh,620px);min-height:420px;background:#333;border:4px solid #eee;border-radius:14px;overflow:hidden}
+.road{position:absolute;inset:0 12% ;background:#414141}
+.edge{position:absolute;top:0;bottom:0;width:12%;background:repeating-linear-gradient(to bottom,#e8e8e8 0 28px,#e33 28px 56px)}
+.edge.left{left:0}.edge.right{right:0}
+.line{position:absolute;top:-100%;bottom:0;width:7px;left:50%;transform:translateX(-50%);background:repeating-linear-gradient(to bottom,#fff 0 45px,transparent 45px 90px);animation:move 0.8s linear infinite}
+@keyframes move{to{background-position:0 90px}}
+.car{position:absolute;width:48px;height:82px;border-radius:12px 12px 8px 8px;background:#21a5ff;bottom:18px;left:calc(50% - 24px);border:4px solid #dff4ff;box-shadow:inset 0 -18px #1472bd}
+.car:before{content:"";position:absolute;left:8px;right:8px;top:12px;height:22px;border-radius:6px;background:#b9edff}
+.enemy{position:absolute;width:48px;height:82px;border-radius:12px 12px 8px 8px;background:#ffb52e;border:4px solid #fff0c9;box-shadow:inset 0 -18px #c77b12}
+.enemy:before{content:"";position:absolute;left:8px;right:8px;top:12px;height:22px;border-radius:6px;background:#ffe6a5}
+.overlay{position:absolute;inset:0;background:#000a;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:20px;gap:12px}
+.overlay h2{font-size:30px;margin:0}.overlay p{margin:0}
+button{border:0;border-radius:12px;background:#7cff6b;color:#102010;font-weight:bold;font-size:18px;padding:13px 22px}
+.controls{display:flex;justify-content:center;gap:22px;margin-top:12px}
+.controls button{width:112px;background:#263b4b;color:white;border:2px solid #7cff6b;font-size:25px;touch-action:none}
+small{display:block;color:#cbd5dc;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🏁 CAR RACING</h1>
+<div class="hud"><span>Score: <b id="score">0</b></span><span>Best: <b id="best">0</b></span></div>
+<div id="game">
+ <div class="edge left"></div><div class="edge right"></div><div class="road"></div><div class="line" id="line"></div>
+ <div class="car" id="player"></div>
+ <div class="overlay" id="start"><h2>Ready to Race?</h2><p>Dodge the traffic and get the highest score!</p><button id="startBtn">START GAME</button></div>
+ <div class="overlay" id="over" style="display:none"><h2>Game Over!</h2><p>Your score: <b id="finalScore">0</b></p><button id="restartBtn">PLAY AGAIN</button></div>
+</div>
+<div class="controls"><button id="left">◀ LEFT</button><button id="right">RIGHT ▶</button></div>
+<small>Use ← → keys or the buttons. Avoid the other cars!</small>
+</div>
+<script>
+const game=document.getElementById('game'), player=document.getElementById('player');
+const scoreEl=document.getElementById('score'), bestEl=document.getElementById('best');
+const startPanel=document.getElementById('start'), overPanel=document.getElementById('over');
+const lanes=[0.30,0.50,0.70]; let lane=1, score=0, best=Number(localStorage.getItem('carBest')||0);
+let enemies=[], running=false, last=0, spawn=0, speed=210, animation=0;
+bestEl.textContent=best;
+function setPlayer(){player.style.left=`calc(${lanes[lane]*100}% - 24px)`}
+function move(d){if(!running)return;lane=Math.max(0,Math.min(2,lane+d));setPlayer()}
+document.getElementById('left').addEventListener('pointerdown',e=>{e.preventDefault();move(-1)});
+document.getElementById('right').addEventListener('pointerdown',e=>{e.preventDefault();move(1)});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')move(-1);if(e.key==='ArrowRight'||e.key==='d')move(1)});
+function spawnEnemy(){const el=document.createElement('div');el.className='enemy';const l=Math.floor(Math.random()*3);el.style.left=`calc(${lanes[l]*100}% - 24px)`;el.style.top='-90px';game.appendChild(el);enemies.push({el,l,y:-90})}
+function hit(a,b){return a.y+76>game.clientHeight-105 && a.y<game.clientHeight-18 && a.l===lane}
+function end(){running=false;cancelAnimationFrame(animation);document.getElementById('finalScore').textContent=score;if(score>best){best=score;localStorage.setItem('carBest',best);bestEl.textContent=best}overPanel.style.display='flex'}
+function loop(t){if(!running)return;const dt=Math.min((t-last)/1000,0.04);last=t;spawn+=dt;score+=Math.floor(dt*10);scoreEl.textContent=score;speed=210+Math.min(score*1.1,220);if(spawn>Math.max(.48,1.05-score/500)){spawn=0;spawnEnemy()}
+for(let i=enemies.length-1;i>=0;i--){const a=enemies[i];a.y+=speed*dt;a.el.style.top=a.y+'px';if(hit(a,{y:0,l:lane})){end();return}if(a.y>game.clientHeight){a.el.remove();enemies.splice(i,1)}}
+animation=requestAnimationFrame(loop)}
+function start(){enemies.forEach(a=>a.el.remove());enemies=[];lane=1;score=0;spawn=0;speed=210;scoreEl.textContent='0';setPlayer();startPanel.style.display='none';overPanel.style.display='none';running=true;last=performance.now();animation=requestAnimationFrame(loop)}
+document.getElementById('startBtn').onclick=start;document.getElementById('restartBtn').onclick=start;setPlayer();
+</script>
+</body></html>
